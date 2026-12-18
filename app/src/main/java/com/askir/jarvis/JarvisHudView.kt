@@ -1,141 +1,249 @@
 package com.askir.jarvis
 
-import android.animation.ValueAnimator
+import android.Manifest
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.util.AttributeSet
-import android.view.animation.LinearInterpolator
-import android.view.View
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.widget.Button
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class JarvisHudView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null
-) : View(context, attrs) {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
-    private var suitAngle = 0f
-    private var pulse = 0f
+    private lateinit var tvStatus: TextView
+    private lateinit var appLauncher: AppLauncher
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var torchEnabled = false
 
-    private val suitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 4f
-        color = Color.parseColor("#55EF4444")
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceInput()
+        else setStatus("Нет разрешения на микрофон.")
     }
 
-    private val goldAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2.5f
-        color = Color.parseColor("#66F59E0B")
-    }
-
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 5f
-        color = Color.parseColor("#38BDF8")
-    }
-
-    private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#BAE6FD")
-    }
-
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#2838BDF8")
-    }
-
-    private val rotateAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
-        duration = 18000L
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener {
-            suitAngle = it.animatedValue as Float
-            invalidate()
+    private val voiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val command = matches?.firstOrNull()?.lowercase(Locale("ru")) ?: ""
+            handleCommand(command)
         }
     }
 
-    private val pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 1600L
-        repeatCount = ValueAnimator.INFINITE
-        repeatMode = ValueAnimator.REVERSE
-        addUpdateListener {
-            pulse = it.animatedValue as Float
-            invalidate()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
+            runOnUiThread {
+                if (::tvStatus.isInitialized) {
+                    tvStatus.text = "Сбой перехвачен: ${throwable.localizedMessage ?: "ошибка"}"
+                }
+            }
+        }
+
+        setContentView(R.layout.activity_main)
+        tvStatus = findViewById(R.id.tvStatus)
+        appLauncher = AppLauncher(this)
+        tts = TextToSpeech(this, this)
+
+        findViewById<Button>(R.id.btnListen).setOnClickListener { ensureMicAndListen() }
+        findViewById<Button>(R.id.btnYouTube).setOnClickListener { handleCommand("открой ютуб") }
+        findViewById<Button>(R.id.btnTorch).setOnClickListener { toggleTorch() }
+        findViewById<Button>(R.id.btnGuests).setOnClickListener {
+            activateProtocol("гости", 0.6f, "https://music.youtube.com")
+        }
+        findViewById<Button>(R.id.btnGame).setOnClickListener {
+            activateProtocol("игровой режим", 0.85f, null)
+        }
+        findViewById<Button>(R.id.btnDev).setOnClickListener {
+            activateProtocol("разработчик", 0.3f, "https://github.com")
         }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (!rotateAnimator.isStarted) rotateAnimator.start()
-        if (!pulseAnimator.isStarted) pulseAnimator.start()
-    }
-
-    override fun onDetachedFromWindow() {
-        rotateAnimator.cancel()
-        pulseAnimator.cancel()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height * 0.44f
-        val baseRadius = min(width, height) * 0.24f
-
-        // Вращающийся силуэт костюма Тони на фоне
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(suitAngle)
-        val suitPath = buildSuitSilhouette(baseRadius * 1.45f)
-        canvas.drawPath(suitPath, suitPaint)
-        canvas.drawCircle(0f, -baseRadius * 0.85f, baseRadius * 0.24f, goldAccentPaint)
-        canvas.restore()
-
-        // Пульсирующий реактор
-        val outerR = baseRadius * (0.78f + 0.14f * pulse)
-        val midR = baseRadius * (0.52f + 0.08f * pulse)
-        val coreR = baseRadius * (0.24f + 0.05f * pulse)
-
-        canvas.drawCircle(cx, cy, outerR * 1.25f, glowPaint)
-        ringPaint.alpha = (140 + (115 * pulse)).toInt()
-        canvas.drawCircle(cx, cy, outerR, ringPaint)
-
-        // Сегменты реактора
-        for (i in 0 until 6) {
-            val rad = Math.toRadians((i * 60.0) + suitAngle * 0.5)
-            val x1 = cx + cos(rad).toFloat() * (midR * 0.7f)
-            val y1 = cy + sin(rad).toFloat() * (midR * 0.7f)
-            val x2 = cx + cos(rad).toFloat() * outerR
-            val y2 = cy + sin(rad).toFloat() * outerR
-            canvas.drawLine(x1, y1, x2, y2, goldAccentPaint)
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val res = tts?.setLanguage(Locale("ru", "RU"))
+            ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+            if (ttsReady) {
+                speak("Джарвис на связи.")
+            }
         }
-
-        canvas.drawCircle(cx, cy, midR, ringPaint)
-        canvas.drawCircle(cx, cy, coreR, corePaint)
     }
 
-    private fun buildSuitSilhouette(scale: Float): Path {
-        return Path().apply {
-            // Шлем/верх
-            moveTo(0f, -scale)
-            lineTo(scale * 0.25f, -scale * 0.72f)
-            // Правое плечо и рука
-            lineTo(scale * 0.78f, -scale * 0.45f)
-            lineTo(scale * 0.62f, scale * 0.35f)
-            // Торс
-            lineTo(scale * 0.38f, scale * 0.72f)
-            lineTo(0f, scale * 0.92f)
-            // Левая сторона
-            lineTo(-scale * 0.38f, scale * 0.72f)
-            lineTo(-scale * 0.62f, scale * 0.35f)
-            lineTo(-scale * 0.78f, -scale * 0.45f)
-            lineTo(-scale * 0.25f, -scale * 0.72f)
-            close()
+    private fun ensureMicAndListen() {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) startVoiceInput()
+        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startVoiceInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду")
         }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: Exception) {
+            setStatus("Распознавание речи недоступно на устройстве.")
+        }
+    }
+
+    private fun handleCommand(raw: String) {
+        val command = raw.trim().lowercase(Locale("ru"))
+        if (command.isBlank()) return
+
+        when {
+            command.startsWith("открой ") || command.startsWith("запусти ") -> {
+                val target = command
+                    .removePrefix("открой ")
+                    .removePrefix("запусти ")
+                    .trim()
+
+                if (target == "ютуб" || target == "youtube") {
+                    openUrl("Открываю YouTube", "https://www.youtube.com")
+                } else {
+                    val res = appLauncher.launchByQuery(command)
+                    if (res.success) {
+                        sayAndShow(res.message)
+                    } else if ("ютуб" in target || "youtube" in target) {
+                        val query = target.replace("ютуб", "").replace("youtube", "").trim()
+                        val url = if (query.isNotEmpty()) {
+                            "https://www.youtube.com/results?search_query=${Uri.encode(query)}"
+                        } else {
+                            "https://www.youtube.com"
+                        }
+                        openUrl("Открываю YouTube", url)
+                    } else {
+                        sayAndShow(res.message)
+                    }
+                }
+            }
+            "ютуб" in command || "youtube" in command -> {
+                val query = command
+                    .removePrefix("открой")
+                    .removePrefix("включи")
+                    .replace("ютуб", "")
+                    .replace("youtube", "")
+                    .trim()
+                val url = if (query.isNotEmpty()) {
+                    "https://www.youtube.com/results?search_query=${Uri.encode(query)}"
+                } else {
+                    "https://www.youtube.com"
+                }
+                openUrl("Открываю YouTube", url)
+            }
+            "найди" in command || "загугли" in command || "поиск" in command -> {
+                val query = command.substringAfter("найди").substringAfter("загугли").trim()
+                val url = "https://www.google.com/search?q=${Uri.encode(query.ifEmpty { command })}"
+                openUrl("Ищу в Google", url)
+            }
+            "телеграм" in command || "telegram" in command -> openUrl("Открываю Telegram", "https://t.me")
+            "гитхаб" in command || "github" in command -> openUrl("Открываю GitHub", "https://github.com")
+            "настройк" in command -> {
+                sayAndShow("Открываю настройки.")
+                safeStartActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+            "фонарик" in command -> toggleTorch()
+            "время" in command || "который час" in command -> {
+                val time = SimpleDateFormat("HH:mm", Locale("ru")).format(Date())
+                sayAndShow("Текущее время: $time.")
+            }
+            "громкость" in command -> {
+                val number = Regex("\\d+").find(command)?.value?.toIntOrNull()
+                if (number != null) {
+                    setVolume((number.coerceIn(0, 100)) / 100f)
+                    sayAndShow("Громкость установлена на $number процентов.")
+                } else if ("макс" in command || "погромче" in command) {
+                    setVolume(1f)
+                    sayAndShow("Максимальная громкость.")
+                } else if ("тише" in command || "без звука" in command) {
+                    setVolume(0.1f)
+                    sayAndShow("Громкость снижена.")
+                }
+            }
+            "гост" in command -> activateProtocol("гости", 0.6f, "https://music.youtube.com")
+            "игр" in command -> activateProtocol("игровой режим", 0.85f, null)
+            "разраб" in command -> activateProtocol("разработчик", 0.3f, "https://github.com")
+            else -> sayAndShow("Команда не распознана: $command")
+        }
+    }
+
+    private fun toggleTorch() {
+        try {
+            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val cameraId = cm.cameraIdList.firstOrNull() ?: return
+            torchEnabled = !torchEnabled
+            cm.setTorchMode(cameraId, torchEnabled)
+            sayAndShow(if (torchEnabled) "Фонарик включён." else "Фонарик выключен.")
+        } catch (_: Exception) {
+            sayAndShow("Не удалось переключить фонарик.")
+        }
+    }
+
+    private fun activateProtocol(name: String, volumeRatio: Float, url: String?) {
+        setVolume(volumeRatio)
+        sayAndShow("Активирован протокол $name.")
+        if (url != null) openUrl("Открываю ссылку", url)
+    }
+
+    private fun openUrl(message: String, url: String) {
+        sayAndShow(message)
+        safeStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    private fun safeStartActivity(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            setStatus("Не удалось открыть приложение или ссылку.")
+        }
+    }
+
+    private fun setVolume(ratio: Float) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val target = (max * ratio).toInt().coerceIn(0, max)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+    }
+
+    private fun sayAndShow(text: String) {
+        setStatus(text)
+        speak(text)
+    }
+
+    private fun speak(text: String) {
+        if (ttsReady) {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_utt")
+        }
+    }
+
+    private fun setStatus(text: String) {
+        tvStatus.text = text
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
     }
 }
