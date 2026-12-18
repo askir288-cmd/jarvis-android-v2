@@ -23,6 +23,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var tvStatus: TextView
+    private lateinit var appLauncher: AppLauncher
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var torchEnabled = false
@@ -49,12 +50,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
             runOnUiThread {
-                tvStatus.text = "Сбой перехвачен: ${throwable.localizedMessage ?: "ошибка"}"
+                if (::tvStatus.isInitialized) {
+                    tvStatus.text = "Сбой перехвачен: ${throwable.localizedMessage ?: "ошибка"}"
+                }
             }
         }
 
         setContentView(R.layout.activity_main)
         tvStatus = findViewById(R.id.tvStatus)
+        appLauncher = AppLauncher(this)
         tts = TextToSpeech(this, this)
 
         findViewById<Button>(R.id.btnListen).setOnClickListener { ensureMicAndListen() }
@@ -109,6 +113,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (command.isBlank()) return
 
         when {
+            command.startsWith("открой ") || command.startsWith("запусти ") -> {
+                val target = command
+                    .removePrefix("открой ")
+                    .removePrefix("запусти ")
+                    .trim()
+
+                if (target == "ютуб" || target == "youtube") {
+                    openUrl("Открываю YouTube", "https://www.youtube.com")
+                } else {
+                    val res = appLauncher.launchByQuery(command)
+                    if (res.success) {
+                        sayAndShow(res.message)
+                    } else if ("ютуб" in target || "youtube" in target) {
+                        val query = target.replace("ютуб", "").replace("youtube", "").trim()
+                        val url = if (query.isNotEmpty()) {
+                            "https://www.youtube.com/results?search_query=${Uri.encode(query)}"
+                        } else {
+                            "https://www.youtube.com"
+                        }
+                        openUrl("Открываю YouTube", url)
+                    } else {
+                        sayAndShow(res.message)
+                    }
+                }
+            }
             "ютуб" in command || "youtube" in command -> {
                 val query = command
                     .removePrefix("открой")
