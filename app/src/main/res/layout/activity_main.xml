@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0B0F17"
@@ -14,9 +14,9 @@
         android:textColor="#38BDF8"
         android:textSize="28sp"
         android:textStyle="bold"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toTopOf="parent" />
 
     <TextView
         android:id="@+id/tvStatus"
@@ -26,9 +26,9 @@
         android:text="Системы в норме. Готов к работе."
         android:textColor="#E2E8F0"
         android:textSize="16sp"
-        app:layout_constraintTop_toBottomOf="@id/tvTitle"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/tvTitle" />
 
     <Button
         android:id="@+id/btnListen"
@@ -36,9 +36,9 @@
         android:layout_height="56dp"
         android:layout_marginTop="24dp"
         android:text="Слушать команду"
-        app:layout_constraintTop_toBottomOf="@id/tvStatus"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/tvStatus" />
 
     <Button
         android:id="@+id/btnGuests"
@@ -46,9 +46,9 @@
         android:layout_height="50dp"
         android:layout_marginTop="16dp"
         android:text="Протокол: Гости"
-        app:layout_constraintTop_toBottomOf="@id/btnListen"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/btnListen" />
 
     <Button
         android:id="@+id/btnGame"
@@ -56,9 +56,9 @@
         android:layout_height="50dp"
         android:layout_marginTop="10dp"
         android:text="Протокол: Игровой режим"
-        app:layout_constraintTop_toBottomOf="@id/btnGuests"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/btnGuests" />
 
     <Button
         android:id="@+id/btnDev"
@@ -66,8 +66,8 @@
         android:layout_height="50dp"
         android:layout_marginTop="10dp"
         android:text="Протокол: Разработчик"
-        app:layout_constraintTop_toBottomOf="@id/btnGame"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/btnGame" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
